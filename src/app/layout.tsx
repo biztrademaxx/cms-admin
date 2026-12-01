@@ -26,7 +26,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body className={`${outfit.className} dark:bg-gray-950`}>
+      <body suppressHydrationWarning className={`${outfit.className} dark:bg-gray-950`}>
         
         <ThemeProvider>
           <SidebarProvider>{children}</SidebarProvider>

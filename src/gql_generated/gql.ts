@@ -25,6 +25,7 @@ type Documents = {
     "mutation CreatePartner($input: CreatePartnerInput!) {\n  createPartner(input: $input) {\n    name\n  }\n}": typeof types.CreatePartnerDocument,
     "mutation CreateUtm($input: CreateUtmInput!) {\n  createUtm(input: $input) {\n    url\n  }\n}": typeof types.CreateUtmDocument,
     "mutation DeleteExhibitor($id: String!) {\n  deleteExhibitor(id: $id) {\n    id\n    companyName\n  }\n}": typeof types.DeleteExhibitorDocument,
+    "mutation DeleteLead($id: String!) {\n  deleteLead(id: $id)\n}": typeof types.DeleteLeadDocument,
     "mutation DeletePartner($id: String!) {\n  deletePartner(id: $id) {\n    id\n    name\n  }\n}": typeof types.DeletePartnerDocument,
     "mutation DeleteSalesPerson($id: String!) {\n  deleteSalesPerson(id: $id) {\n    id\n  }\n}": typeof types.DeleteSalesPersonDocument,
     "mutation DeleteSpeaker($id: String!) {\n  deleteSpeaker(id: $id) {\n    id\n    name\n  }\n}": typeof types.DeleteSpeakerDocument,
@@ -72,6 +73,7 @@ const documents: Documents = {
     "mutation CreatePartner($input: CreatePartnerInput!) {\n  createPartner(input: $input) {\n    name\n  }\n}": types.CreatePartnerDocument,
     "mutation CreateUtm($input: CreateUtmInput!) {\n  createUtm(input: $input) {\n    url\n  }\n}": types.CreateUtmDocument,
     "mutation DeleteExhibitor($id: String!) {\n  deleteExhibitor(id: $id) {\n    id\n    companyName\n  }\n}": types.DeleteExhibitorDocument,
+    "mutation DeleteLead($id: String!) {\n  deleteLead(id: $id)\n}": types.DeleteLeadDocument,
     "mutation DeletePartner($id: String!) {\n  deletePartner(id: $id) {\n    id\n    name\n  }\n}": types.DeletePartnerDocument,
     "mutation DeleteSalesPerson($id: String!) {\n  deleteSalesPerson(id: $id) {\n    id\n  }\n}": types.DeleteSalesPersonDocument,
     "mutation DeleteSpeaker($id: String!) {\n  deleteSpeaker(id: $id) {\n    id\n    name\n  }\n}": types.DeleteSpeakerDocument,
@@ -166,6 +168,10 @@ export function gql(source: "mutation CreateUtm($input: CreateUtmInput!) {\n  cr
  * The gql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
 export function gql(source: "mutation DeleteExhibitor($id: String!) {\n  deleteExhibitor(id: $id) {\n    id\n    companyName\n  }\n}"): (typeof documents)["mutation DeleteExhibitor($id: String!) {\n  deleteExhibitor(id: $id) {\n    id\n    companyName\n  }\n}"];
+/**
+ * The gql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function gql(source: "mutation DeleteLead($id: String!) {\n  deleteLead(id: $id)\n}"): (typeof documents)["mutation DeleteLead($id: String!) {\n  deleteLead(id: $id)\n}"];
 /**
  * The gql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

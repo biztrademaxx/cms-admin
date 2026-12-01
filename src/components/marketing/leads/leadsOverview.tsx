@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { useQuery } from "@apollo/client";
+import { useMutation, useQuery } from "@apollo/client";
 import { useSelector } from "react-redux";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useListPage } from "@/hooks/useListPage";
@@ -19,6 +19,7 @@ import BulkUploadModal from "./bulkUploadModal";
 import BulkAssignLeadsModal from "./bulkAssignLeadsModal";
 import StatusUpdateModal from "./statusUpdateModal";
 import {
+  DeleteLeadDocument,
   GetFilteredLeadsDocument,
   GetSalesPeopleByProjectDocument,
   GetLeadsByProjectIdDocument,
@@ -45,6 +46,7 @@ import {
   Filter,
   Search,
   UserCheck,
+  Trash2,
 } from "lucide-react";
 
 const LeadsOverview = () => {
@@ -52,6 +54,7 @@ const LeadsOverview = () => {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const sourceParam = searchParams.get("source") ?? "";
   const initialList = readAdminLeadListQuery(searchParams);
 
   const { page, setPage, letter, setLetter } = useListPage();
@@ -62,11 +65,26 @@ const LeadsOverview = () => {
   const [sourceFilter, setSourceFilter] = useState(initialList.source);
   const [leadTypeFilter, setLeadTypeFilter] = useState(initialList.leadType);
   const [assignedFilter, setAssignedFilter] = useState(initialList.assignedToId);
+  const sourceScopedView = Boolean(sourceParam);
+  const activeSourceFilter = sourceParam || sourceFilter;
+  const pageTitle =
+    sourceParam === LeadSource.ExcelBulk
+      ? "Excel Leads"
+      : sourceParam === LeadSource.WebsiteUtm
+        ? "Website (UTM) Leads"
+        : sourceParam === LeadSource.Manual
+          ? "Manual Leads"
+          : "All Leads";
+  React.useEffect(() => {
+    setSourceFilter(sourceParam);
+  }, [sourceParam]);
   const [showFilters, setShowFilters] = useState(true);
   const [bulkModalOpen, setBulkModalOpen] = useState(false);
   const [assignMode, setAssignMode] = useState(false);
   const [selectedLeadIds, setSelectedLeadIds] = useState<string[]>([]);
   const [bulkAssignOpen, setBulkAssignOpen] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
+  const [deletingLeadId, setDeletingLeadId] = useState<string | null>(null);
   const [statusModal, setStatusModal] = useState<{
     id: string;
     name: string;
@@ -82,16 +100,18 @@ const LeadsOverview = () => {
     ...(stateFilter && { state: stateFilter }),
     ...(cityFilter && { city: cityFilter }),
     ...(statusFilter && { status: statusFilter as LeadStatus }),
-    ...(sourceFilter && { source: sourceFilter as LeadSource }),
+    ...(activeSourceFilter && { source: activeSourceFilter as LeadSource }),
     ...(leadTypeFilter && { leadType: leadTypeFilter as LeadType }),
     ...(assignedFilter && { assignedToId: assignedFilter }),
     ...(letter && { letter }),
   };
 
-  const { data, loading, error: leadsError } = useQuery(GetFilteredLeadsDocument, {
+  const { data, loading, error: leadsError, refetch } = useQuery(GetFilteredLeadsDocument, {
     variables: { input: filterInput },
     skip: !projectId,
   });
+
+  const [deleteLeadMutation, { loading: deleteLoading }] = useMutation(DeleteLeadDocument);
 
   const { data: salesData } = useQuery(GetSalesPeopleByProjectDocument, {
     variables: { projectId },
@@ -138,7 +158,7 @@ const LeadsOverview = () => {
     state: stateFilter,
     city: cityFilter,
     status: statusFilter,
-    source: sourceFilter,
+    source: activeSourceFilter,
     leadType: leadTypeFilter,
     assignedToId: assignedFilter,
   };
@@ -152,10 +172,33 @@ const LeadsOverview = () => {
     setStateFilter("");
     setCityFilter("");
     setStatusFilter("");
-    setSourceFilter("");
+    setSourceFilter(sourceParam);
     setLeadTypeFilter("");
     setAssignedFilter("");
-    router.replace(pathname, { scroll: false });
+    router.replace(
+      sourceParam ? pathname + "?source=" + encodeURIComponent(sourceParam) : pathname,
+      { scroll: false }
+    );
+  };
+
+  const handleDeleteLead = async (leadId: string, leadName: string) => {
+    if (!window.confirm(`Delete ${leadName}? This cannot be undone.`)) return;
+
+    setDeleteError("");
+    setDeletingLeadId(leadId);
+    try {
+      await deleteLeadMutation({ variables: { id: leadId } });
+      setSelectedLeadIds((selected) => selected.filter((id) => id !== leadId));
+      if (leads.length === 1 && page > 1) {
+        setPage(page - 1);
+      } else {
+        await refetch();
+      }
+    } catch (error) {
+      setDeleteError(error instanceof Error ? error.message : "Unable to delete this lead.");
+    } finally {
+      setDeletingLeadId(null);
+    }
   };
 
   return (
@@ -163,7 +206,7 @@ const LeadsOverview = () => {
       <div className="rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
         {/* Header */}
         <div className="flex flex-wrap justify-between items-center p-5 lg:p-6 border-b border-gray-200 dark:border-gray-800">
-          <PageBreadcrumb pageTitle="Leads" projectName={projectName} />
+          <PageBreadcrumb pageTitle={pageTitle} projectName={projectName} />
           <div className="flex items-center gap-2 flex-wrap">
             <Button
               size="sm"
@@ -194,13 +237,15 @@ const LeadsOverview = () => {
             >
               Import Excel
             </Button>
-            <ExportButton
-              query={GetLeadsByProjectIdDocument}
-              projectId={projectId}
-              dataKey="getLeadsByProjectId"
-              fileName={`leads_${projectName || projectId}`}
-              label="Export CSV"
-            />
+            {!sourceScopedView && (
+              <ExportButton
+                query={GetLeadsByProjectIdDocument}
+                projectId={projectId}
+                dataKey="getLeadsByProjectId"
+                fileName={`leads_${projectName || projectId}`}
+                label="Export CSV"
+              />
+            )}
           </div>
         </div>
 
@@ -311,7 +356,8 @@ const LeadsOverview = () => {
                   Source
                 </label>
                 <select
-                  value={sourceFilter}
+                  value={activeSourceFilter}
+                  disabled={sourceScopedView}
                   onChange={(e) => {
                     setSourceFilter(e.target.value);
                     setPage(1);
@@ -373,6 +419,11 @@ const LeadsOverview = () => {
 
           {/* Main Table */}
           <div className="flex-1 min-w-0">
+            {deleteError ? (
+              <div className="mx-4 mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-300">
+                {deleteError}
+              </div>
+            ) : null}
             {leadsError ? (
               <div className="mx-4 mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-300">
                 Could not load leads. Restart the API server (<code className="text-xs">cms-backend</code>
@@ -446,13 +497,18 @@ const LeadsOverview = () => {
                     <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">
                       Created
                     </th>
+                    {!assignMode && (
+                      <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">
+                        Actions
+                      </th>
+                    )}
                   </tr>
                 </thead>
                 <tbody>
                   {loading ? (
                     <tr>
                       <td
-                        colSpan={assignMode ? 10 : 9}
+                        colSpan={10}
                         className="px-4 py-12 text-center text-gray-500"
                       >
                         Loading leads...
@@ -461,7 +517,7 @@ const LeadsOverview = () => {
                   ) : leads.length === 0 ? (
                     <tr>
                       <td
-                        colSpan={assignMode ? 10 : 9}
+                        colSpan={10}
                         className="px-4 py-12 text-center text-gray-500"
                       >
                         {letterEmptyMessage(letter, "No leads found")}
@@ -600,6 +656,23 @@ const LeadsOverview = () => {
                         >
                           {convertISOtoNormal(lead.createdAt)}
                         </td>
+                        {!assignMode && (
+                          <td className="px-4 py-3">
+                            <button
+                              type="button"
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                void handleDeleteLead(lead.id, lead.name);
+                              }}
+                              disabled={deleteLoading || deletingLeadId === lead.id}
+                              aria-label={`Delete ${lead.name}`}
+                              className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-sm text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-red-950/30"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                              Delete
+                            </button>
+                          </td>
+                        )}
                       </tr>
                     ))
                   )}

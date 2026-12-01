@@ -1,0 +1,3 @@
+mutation DeleteLead($id: String!) {
+  deleteLead(id: $id)
+}

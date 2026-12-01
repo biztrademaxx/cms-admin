@@ -1,7 +1,7 @@
 "use client";
 import React, { useEffect, useRef, useState, useCallback } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useSidebar } from "../context/SidebarContext";
 import {
   BoxCubeIcon,
@@ -19,12 +19,29 @@ import SidebarWidget from "./SidebarWidget";
 import { PieChartIcon } from "lucide-react";
 import BrandLogo from "@/components/common/BrandLogo";
 
+type NavSubItem = {
+  name: string;
+  path?: string;
+  draft?: boolean;
+  new?: boolean;
+  subItems?: NavSubItem[];
+};
+
 type NavItem = {
   name: string;
   icon: React.ReactNode;
   path?: string;
-  subItems?: { name: string; path: string; draft?: boolean; new?: boolean }[];
+  subItems?: NavSubItem[];
 };
+
+const containsActivePath = (
+  items: NavSubItem[],
+  isPathActive: (path: string) => boolean
+): boolean =>
+  items.some((item) => {
+    if (item.path && isPathActive(item.path)) return true;
+    return item.subItems ? containsActivePath(item.subItems, isPathActive) : false;
+  });
 
 const othersItems: NavItem[] = [
   // {
@@ -53,6 +70,7 @@ const othersItems: NavItem[] = [
 const AppSidebar: React.FC = () => {
   const { isExpanded, isMobileOpen, isHovered, setIsHovered } = useSidebar();
   const pathname = usePathname();
+  const searchParams = useSearchParams();
   const isProjectsRoute = pathname.startsWith("/projects");
 
   const defaultItems: NavItem[] = [
@@ -124,8 +142,13 @@ const AppSidebar: React.FC = () => {
           path: `/projects/marketing`,
         },
         {
-          name: "leads",
-          path: `/projects/marketing/leads`,
+          name: "Leads",
+          subItems: [
+            { name: "All Leads", path: "/projects/marketing/leads" },
+            { name: "Website (UTM)", path: "/projects/marketing/leads?source=WEBSITE_UTM" },
+            { name: "Manual", path: "/projects/marketing/leads?source=MANUAL" },
+            { name: "Excel Bulk", path: "/projects/marketing/leads?source=EXCEL_BULK" },
+          ],
         },
         {
           name: "Pass Registrations",
@@ -233,46 +256,65 @@ const AppSidebar: React.FC = () => {
               <ul className="mt-2 space-y-1 ml-9">
                 {nav.subItems.map((subItem) => (
                   <li key={subItem.name}>
-                    <Link
-                      href={subItem.draft ? "#" : subItem.path}
-                      className={`menu-dropdown-item ${
-                        subItem.draft ? "cursor-not-allowed" : "cursor-pointer"
-                      } ${
-                        isActive(subItem.path)
-                          ? "menu-dropdown-item-active"
-                          : "menu-dropdown-item-inactive"
-                      }`}
-                    >
-                      {subItem.name}
-                      <span className="flex items-center gap-1 ml-auto">
-                        {subItem.new && (
-                          <span
-                            className={`ml-auto ${
-                              subItem.draft
-                                ? "cursor-not-allowed"
-                                : "cursor-pointer"
-                            } ${
-                              isActive(subItem.path)
-                                ? "menu-dropdown-badge-active"
-                                : "menu-dropdown-badge-inactive"
-                            } menu-dropdown-badge `}
-                          >
-                            Draft
-                          </span>
-                        )}
-                        {subItem.draft && (
-                          <span
-                            className={`ml-auto ${
-                              isActive(subItem.path)
-                                ? "menu-dropdown-badge-active"
-                                : "menu-dropdown-badge-inactive"
-                            } menu-dropdown-badge `}
-                          >
-                            Draft
-                          </span>
-                        )}
-                      </span>
-                    </Link>
+                    {subItem.subItems ? (
+                      <>
+                        <div className="px-3 pt-3 pb-1 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
+                          {subItem.name}
+                        </div>
+                        <ul className="ml-3 space-y-1 border-l border-gray-200 pl-3 dark:border-gray-700">
+                          {subItem.subItems.map((nestedItem) => (
+                            <li key={nestedItem.name}>
+                              <Link
+                                href={nestedItem.draft ? "#" : nestedItem.path ?? "#"}
+                                className={"menu-dropdown-item " +
+                                  (nestedItem.draft ? "cursor-not-allowed " : "cursor-pointer ") +
+                                  (nestedItem.path && isActive(nestedItem.path)
+                                    ? "menu-dropdown-item-active"
+                                    : "menu-dropdown-item-inactive")}
+                              >
+                                {nestedItem.name}
+                              </Link>
+                            </li>
+                          ))}
+                        </ul>
+                      </>
+                    ) : subItem.path ? (
+                      <Link
+                        href={subItem.draft ? "#" : subItem.path}
+                        className={"menu-dropdown-item " +
+                          (subItem.draft ? "cursor-not-allowed " : "cursor-pointer ") +
+                          (isActive(subItem.path)
+                            ? "menu-dropdown-item-active"
+                            : "menu-dropdown-item-inactive")}
+                      >
+                        {subItem.name}
+                        <span className="flex items-center gap-1 ml-auto">
+                          {subItem.new && (
+                            <span
+                              className={"ml-auto " +
+                                (subItem.draft ? "cursor-not-allowed " : "cursor-pointer ") +
+                                (isActive(subItem.path)
+                                  ? "menu-dropdown-badge-active"
+                                  : "menu-dropdown-badge-inactive") +
+                                " menu-dropdown-badge"}
+                            >
+                              Draft
+                            </span>
+                          )}
+                          {subItem.draft && (
+                            <span
+                              className={"ml-auto " +
+                                (isActive(subItem.path)
+                                  ? "menu-dropdown-badge-active"
+                                  : "menu-dropdown-badge-inactive") +
+                                " menu-dropdown-badge"}
+                            >
+                              Draft
+                            </span>
+                          )}
+                        </span>
+                      </Link>
+                    ) : null}
                   </li>
                 ))}
               </ul>
@@ -293,7 +335,19 @@ const AppSidebar: React.FC = () => {
   const subMenuRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
   // const isActive = (path: string) => path === pathname;
-  const isActive = useCallback((path: string) => path === pathname, [pathname]);
+  const isActive = useCallback(
+    (path: string) => {
+      const [pathName, query] = path.split("?");
+      if (pathName !== pathname) return false;
+      if (!query) {
+        return !(pathName === "/projects/marketing/leads" && searchParams.has("source"));
+      }
+      return Array.from(new URLSearchParams(query)).every(
+        ([key, value]) => searchParams.get(key) === value
+      );
+    },
+    [pathname, searchParams]
+  );
 
   useEffect(() => {
     // Check if the current path matches any submenu item
@@ -301,16 +355,12 @@ const AppSidebar: React.FC = () => {
     ["main", "others"].forEach((menuType) => {
       const items = menuType === "main" ? navItems : othersItems;
       items.forEach((nav, index) => {
-        if (nav.subItems) {
-          nav.subItems.forEach((subItem) => {
-            if (isActive(subItem.path)) {
-              setOpenSubmenu({
-                type: menuType as "main" | "others",
-                index,
-              });
-              submenuMatched = true;
-            }
+        if (nav.subItems && containsActivePath(nav.subItems, isActive)) {
+          setOpenSubmenu({
+            type: menuType as "main" | "others",
+            index,
           });
+          submenuMatched = true;
         }
       });
     });
