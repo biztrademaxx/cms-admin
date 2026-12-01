@@ -89,7 +89,7 @@ export function SalesLoadErrorNotice({
     >
       <div>
         <p>{getSalesLoadErrorMessage(error, isOnline)}</p>
-        {error && process.env.NODE_ENV === "development" && (
+        {Boolean(error) && process.env.NODE_ENV === "development" && (
           <details className="mt-1 text-xs opacity-80">
             <summary className="cursor-pointer">Technical details</summary>
             <p className="mt-1 break-words">{getErrorText(error)}</p>
