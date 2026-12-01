@@ -15,6 +15,11 @@ const GET_LEAD_EXPORT_DATA = gql`
       email
       leadType
       status
+      jobTitle
+      city
+      state
+      country
+      industry
     }
   }
 `;
@@ -26,6 +31,11 @@ type LeadExportQuery = {
     email: string;
     leadType: LeadType;
     status: LeadStatus;
+    jobTitle?: string | null;
+    city?: string | null;
+    state?: string | null;
+    country?: string | null;
+    industry?: string | null;
   }>;
 };
 
@@ -58,9 +68,25 @@ const ExportLeadsButton: React.FC<ExportLeadsButtonProps> = ({ projectId, fileNa
         Email: lead.email,
         "Lead Type": getLeadTypeLabel(lead.leadType),
         Status: getStatusLabel(lead.status),
+        Designation: lead.jobTitle ?? "",
+        City: lead.city ?? "",
+        State: lead.state ?? "",
+        Country: lead.country ?? "",
+        Industry: lead.industry ?? "",
       }));
       const worksheet = XLSX.utils.json_to_sheet(rows, {
-        header: ["Name", "Company", "Email", "Lead Type", "Status"],
+        header: [
+          "Name",
+          "Company",
+          "Email",
+          "Lead Type",
+          "Status",
+          "Designation",
+          "City",
+          "State",
+          "Country",
+          "Industry",
+        ],
       });
       const workbook = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(workbook, worksheet, "Leads");
