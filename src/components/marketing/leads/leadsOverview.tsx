@@ -14,7 +14,7 @@ import AlphabetFilter, { letterEmptyMessage } from "./alphabetFilter";
 import PageBreadcrumb from "@/components/common/PageBreadCrumb";
 import Button from "@/components/ui/button/Button";
 import Badge from "@/components/ui/badge/Badge";
-import ExportButton from "@/components/common/exportButton";
+import ExportLeadsButton from "./exportLeadsButton";
 import BulkUploadModal from "./bulkUploadModal";
 import BulkAssignLeadsModal from "./bulkAssignLeadsModal";
 import StatusUpdateModal from "./statusUpdateModal";
@@ -22,7 +22,6 @@ import {
   DeleteLeadDocument,
   GetFilteredLeadsDocument,
   GetSalesPeopleByProjectDocument,
-  GetLeadsByProjectIdDocument,
   LeadSource,
   LeadStatus,
   LeadType,
@@ -238,12 +237,9 @@ const LeadsOverview = () => {
               Import Excel
             </Button>
             {!sourceScopedView && (
-              <ExportButton
-                query={GetLeadsByProjectIdDocument}
+              <ExportLeadsButton
                 projectId={projectId}
-                dataKey="getLeadsByProjectId"
                 fileName={`leads_${projectName || projectId}`}
-                label="Export CSV"
               />
             )}
           </div>
