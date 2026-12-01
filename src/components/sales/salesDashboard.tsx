@@ -1,11 +1,12 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@apollo/client";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useListPage } from "@/hooks/useListPage";
 import AlphabetFilter, { letterEmptyMessage } from "@/components/marketing/leads/alphabetFilter";
 import SalesLayoutShell from "./salesLayoutShell";
+import { SalesLoadErrorNotice, useBrowserOnlineStatus } from "./salesLoadError";
 import { useSalesSession } from "./useSalesSession";
 import LeadPipelineOverview from "@/components/marketing/leads/leadPipelineOverview";
 import StatusUpdateModal from "@/components/marketing/leads/statusUpdateModal";
@@ -39,12 +40,13 @@ import {
 
 const SalesDashboard = () => {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { session, loadingSession, projectMemberships, openProjectPicker, handleLogout } =
     useSalesSession();
   const { page, setPage, letter, setLetter } = useListPage();
-  const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState("");
-  const [leadTypeFilter, setLeadTypeFilter] = useState("");
+  const [search, setSearch] = useState(searchParams.get("phone") ?? "");
+  const [statusFilter, setStatusFilter] = useState(searchParams.get("status") ?? "");
+  const [leadTypeFilter, setLeadTypeFilter] = useState(searchParams.get("type") ?? "");
   const [statusModal, setStatusModal] = useState<{
     id: string;
     name: string;
@@ -69,7 +71,12 @@ const SalesDashboard = () => {
     [session, page, search, statusFilter, leadTypeFilter, letter]
   );
 
-  const { data, loading, error: leadsError } = useQuery(GetFilteredLeadsDocument, {
+  const {
+    data,
+    loading,
+    error: leadsError,
+    refetch: refetchLeads,
+  } = useQuery(GetFilteredLeadsDocument, {
     variables: { input: leadsInput! },
     skip: !leadsInput,
     fetchPolicy: "cache-and-network",
@@ -88,10 +95,40 @@ const SalesDashboard = () => {
     fetchPolicy: "cache-and-network",
   });
 
+  const isOnline = useBrowserOnlineStatus();
+  const retrySalesQueries = useCallback(async () => {
+    await Promise.allSettled([refetchLeads(), allLeadsQuery.refetch()]);
+  }, [refetchLeads, allLeadsQuery.refetch]);
+  const wasOffline = useRef(false);
+
+  useEffect(() => {
+    if (!isOnline) {
+      wasOffline.current = true;
+      return;
+    }
+    if (wasOffline.current) {
+      wasOffline.current = false;
+      void retrySalesQueries();
+    }
+  }, [isOnline, retrySalesQueries]);
+
+  const salesLoadError = leadsError ?? allLeadsQuery.error;
+
   const leads = data?.getFilteredLeads?.leads ?? [];
   const allLeads = allLeadsQuery.data?.getFilteredLeads?.leads ?? [];
   const total = data?.getFilteredLeads?.total ?? 0;
   const totalPages = data?.getFilteredLeads?.totalPages ?? 1;
+
+  const openLead = (leadId: string) => {
+    const params = new URLSearchParams();
+    params.set("page", String(page));
+    if (letter) params.set("letter", letter);
+    if (search.trim()) params.set("phone", search.trim());
+    if (statusFilter) params.set("status", statusFilter);
+    if (leadTypeFilter) params.set("type", leadTypeFilter);
+    const query = params.toString();
+    router.push("/sales/leads/" + encodeURIComponent(leadId) + (query ? "?" + query : ""));
+  };
 
   const perf = useMemo(() => {
     if (!session) return null;
@@ -200,14 +237,14 @@ const SalesDashboard = () => {
           </select>
         </div>
 
-        {leadsError ? (
-          <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-300">
-            Could not load leads. Restart the API server after the latest update, then try again.
-            {process.env.NODE_ENV === "development" ? (
-              <span className="mt-1 block text-xs opacity-80">{leadsError.message}</span>
-            ) : null}
-          </div>
-        ) : null}
+        {(salesLoadError || !isOnline) && (
+          <SalesLoadErrorNotice
+            error={salesLoadError}
+            isOnline={isOnline}
+            onRetry={retrySalesQueries}
+            retrying={loading || allLeadsQuery.loading}
+          />
+        )}
 
         <div className="overflow-hidden rounded-2xl border border-gray-200/80 bg-white shadow-sm dark:border-gray-800 dark:bg-gray-900/80">
           <div className="border-b border-gray-100 px-5 py-4 dark:border-gray-800">
@@ -255,7 +292,9 @@ const SalesDashboard = () => {
                 ) : leads.length === 0 ? (
                   <tr>
                     <td colSpan={8} className="px-4 py-12 text-center text-gray-500">
-                      {letterEmptyMessage(letter, "No leads assigned to you in this project yet")}
+                      {leadsError
+                        ? "Could not load leads. Use Retry above to try again."
+                        : letterEmptyMessage(letter, "No leads assigned to you in this project yet")}
                     </td>
                   </tr>
                 ) : (
@@ -263,7 +302,7 @@ const SalesDashboard = () => {
                     <tr
                       key={lead.id}
                       className="border-b hover:bg-gray-50 dark:hover:bg-gray-800/30 cursor-pointer"
-                      onClick={() => router.push(`/sales/leads/${lead.id}`)}
+                      onClick={() => openLead(lead.id)}
                     >
                       <td className="px-4 py-3">
                         <div className="font-medium text-sm">{lead.name}</div>
@@ -312,7 +351,7 @@ const SalesDashboard = () => {
                       </td>
                       <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
                         <button
-                          onClick={() => router.push(`/sales/leads/${lead.id}`)}
+                          onClick={() => openLead(lead.id)}
                           className="text-brand-500 hover:underline text-xs flex items-center gap-1"
                         >
                           View <ExternalLink className="w-3 h-3" />

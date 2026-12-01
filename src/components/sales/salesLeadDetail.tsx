@@ -4,8 +4,9 @@ import VisitorPassSection from "@/components/marketing/leads/visitorPassSection"
 
 import React, { useState } from "react";
 import { useQuery } from "@apollo/client";
-import { useRouter, useParams } from "next/navigation";
+import { useRouter, useParams, useSearchParams } from "next/navigation";
 import SalesLayoutShell from "./salesLayoutShell";
+import { SalesLoadErrorNotice, useBrowserOnlineStatus } from "./salesLoadError";
 import { useSalesSession } from "./useSalesSession";
 import Button from "@/components/ui/button/Button";
 import Badge from "@/components/ui/badge/Badge";
@@ -13,36 +14,109 @@ import StatusUpdateModal from "@/components/marketing/leads/statusUpdateModal";
 import ContactPersonSection from "@/components/marketing/leads/contactPersonSection";
 import LeadInfoTable from "@/components/marketing/leads/leadInfoTable";
 import LeadTimeline from "@/components/marketing/leads/leadTimeline";
-import { GetLeadByIdDocument } from "@/gql_generated/graphql";
+import {
+  GetFilteredLeadsDocument,
+  GetLeadByIdDocument,
+  LeadStatus,
+  LeadType,
+} from "@/gql_generated/graphql";
 import {
   getStatusLabel,
   getStatusColor,
 } from "@/components/marketing/leads/leadStatusConfig";
 import { getPhaseForStatus } from "@/components/marketing/leads/leadPipeline";
-import { Phone, Mail, ArrowLeft, Edit } from "lucide-react";
+import { Phone, Mail, ArrowLeft, Edit, ChevronLeft, ChevronRight } from "lucide-react";
 
 const SalesLeadDetail = () => {
   const params = useParams();
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const hasListContext = Boolean(searchParams.toString());
   const leadId = params.leadId as string;
+  const rawPage = Number(searchParams.get("page"));
+  const listPage = Number.isInteger(rawPage) && rawPage > 0 ? rawPage : 1;
+  const rawLetter = (searchParams.get("letter") ?? "").trim().toUpperCase();
+  const listLetter = rawLetter === "#" || /^[A-Z]$/.test(rawLetter) ? rawLetter : "";
+  const phoneSearch = (searchParams.get("phone") ?? "").trim();
+  const statusFilter = searchParams.get("status") ?? "";
+  const leadTypeFilter = searchParams.get("type") ?? "";
   const { session, loadingSession, projectMemberships, openProjectPicker, handleLogout } =
     useSalesSession();
   const [statusModalOpen, setStatusModalOpen] = useState(false);
+  const isOnline = useBrowserOnlineStatus();
 
-  const { data, loading } = useQuery(GetLeadByIdDocument, {
+  const { data, loading, error: leadError, refetch: refetchLead } = useQuery(GetLeadByIdDocument, {
     variables: { id: leadId },
     skip: !leadId,
     fetchPolicy: 'cache-and-network',
     pollInterval: 30000,
   });
 
+  const pageLeadsQuery = useQuery(GetFilteredLeadsDocument, {
+    variables: {
+      input: {
+        projectId: session?.projectId ?? "",
+        assignedToId: session?.salesPersonId ?? "",
+        page: listPage,
+        limit: hasListContext ? 50 : 500,
+        ...(phoneSearch && { phone: phoneSearch }),
+        ...(statusFilter && { status: statusFilter as LeadStatus }),
+        ...(leadTypeFilter && { leadType: leadTypeFilter as LeadType }),
+        ...(listLetter && { letter: listLetter }),
+      },
+    },
+    skip: !session?.projectId || !session?.salesPersonId,
+    fetchPolicy: "cache-and-network",
+  });
+
+  const pageLeads = pageLeadsQuery.data?.getFilteredLeads?.leads ?? [];
+  const leadIndex = pageLeads.findIndex((item) => item.id === leadId);
+  const previousLead = leadIndex > 0 ? pageLeads[leadIndex - 1] : null;
+  const nextLead =
+    leadIndex >= 0 && leadIndex < pageLeads.length - 1
+      ? pageLeads[leadIndex + 1]
+      : null;
+  const listQueryString = searchParams.toString();
+  const openListLead = (id: string) => {
+    router.push(
+      "/sales/leads/" +
+        encodeURIComponent(id) +
+        (listQueryString ? "?" + listQueryString : "")
+    );
+  };
+  const returnToList = () => {
+    router.push("/sales" + (listQueryString ? "?" + listQueryString : ""));
+  };
+  const retrySalesQueries = () =>
+    Promise.allSettled([refetchLead(), pageLeadsQuery.refetch()]);
+
   const lead = data?.getLeadById;
 
-  if (!session || loadingSession || loading) {
+  if (!session || loadingSession || (loading && !lead)) {
     return (
       <div className="min-h-screen flex items-center justify-center text-gray-500">
         Loading...
       </div>
+    );
+  }
+
+  if (!lead && leadError) {
+    return (
+      <SalesLayoutShell
+        userName={session.name}
+        projectName={session.projectName}
+        projectId={session.projectId}
+        projectMemberships={projectMemberships}
+        onOpenProjectPicker={openProjectPicker}
+        onLogout={handleLogout}
+      >
+        <SalesLoadErrorNotice
+          error={leadError}
+          isOnline={isOnline}
+          onRetry={() => refetchLead()}
+          retrying={loading}
+        />
+      </SalesLayoutShell>
     );
   }
 
@@ -80,10 +154,18 @@ const SalesLeadDetail = () => {
       onLogout={handleLogout}
     >
       <div className="space-y-6">
+        {(leadError || pageLeadsQuery.error || !isOnline) && (
+          <SalesLoadErrorNotice
+            error={leadError ?? pageLeadsQuery.error}
+            isOnline={isOnline}
+            onRetry={retrySalesQueries}
+            retrying={loading || pageLeadsQuery.loading}
+          />
+        )}
         <div className="flex flex-wrap justify-between items-start gap-4">
           <div className="flex items-start gap-3">
             <button
-              onClick={() => router.push("/sales")}
+              onClick={returnToList}
               className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 mt-1"
             >
               <ArrowLeft className="w-5 h-5" />
@@ -136,6 +218,32 @@ const SalesLeadDetail = () => {
               contactPersonDesignation={lead.contactPersonDesignation}
               contactPersonEmail={lead.contactPersonEmail}
             />
+
+            {leadIndex >= 0 && (
+              <div className="mt-4 flex items-center justify-between gap-3">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={!previousLead}
+                  onClick={() => previousLead && openListLead(previousLead.id)}
+                  startIcon={<ChevronLeft className="h-4 w-4" />}
+                >
+                  Previous
+                </Button>
+                <span className="text-xs text-gray-500">
+                  {leadIndex + 1} of {pageLeads.length} on this page
+                </span>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={!nextLead}
+                  onClick={() => nextLead && openListLead(nextLead.id)}
+                  endIcon={<ChevronRight className="h-4 w-4" />}
+                >
+                  Next
+                </Button>
+              </div>
+            )}
           </div>
 
           <div className="rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-5">
