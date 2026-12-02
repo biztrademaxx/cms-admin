@@ -5,6 +5,8 @@ import Link from "next/link";
 import SalesBrandLogo from "./SalesBrandLogo";
 import { usePathname } from "next/navigation";
 import Button from "@/components/ui/button/Button";
+import { LeadSource } from "@/gql_generated/graphql";
+import { LEAD_SOURCE_CONFIG } from "@/components/marketing/leads/leadStatusConfig";
 import { ThemeToggleButton } from "@/components/common/ThemeToggleButton";
 import {
   LayoutDashboard,
@@ -14,6 +16,7 @@ import {
   X,
   FolderKanban,
   ChevronRight,
+  CircleDot,
 } from "lucide-react";
 
 export interface SalesProjectMembership {
@@ -26,6 +29,7 @@ interface SalesLayoutShellProps {
   userName: string;
   projectName?: string;
   projectId?: string;
+  leadSource?: LeadSource;
   projectMemberships?: SalesProjectMembership[];
   onSwitchProject?: (projectId: string) => void | Promise<void>;
   onOpenProjectPicker?: () => void;
@@ -36,8 +40,8 @@ interface SalesLayoutShellProps {
 const navItems = [
   {
     href: "/sales",
-    label: "Dashboard",
-    description: "Leads & pipeline",
+    label: "All Leads",
+    description: "Your assigned leads",
     icon: LayoutDashboard,
   },
   {
@@ -58,6 +62,7 @@ const SalesLayoutShell: React.FC<SalesLayoutShellProps> = ({
   userName,
   projectName,
   projectId,
+  leadSource,
   projectMemberships = [],
   onSwitchProject,
   onOpenProjectPicker,
@@ -68,10 +73,9 @@ const SalesLayoutShell: React.FC<SalesLayoutShellProps> = ({
   const [mobileOpen, setMobileOpen] = useState(false);
   const pageTitle = pageTitleFromPath(pathname);
 
+  const isLeadPage = pathname === "/sales" || pathname.startsWith("/sales/leads/");
   const isActive = (href: string) => {
-    if (href === "/sales") {
-      return pathname === "/sales" || pathname.startsWith("/sales/leads");
-    }
+    if (href === "/sales") return isLeadPage && !leadSource;
     return pathname === href;
   };
 
@@ -130,6 +134,33 @@ const SalesLayoutShell: React.FC<SalesLayoutShellProps> = ({
             </Link>
           );
         })}
+
+        <div className="mt-5">
+          <p className="mb-2 px-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">
+            Lead source
+          </p>
+          <div className="space-y-1">
+            {LEAD_SOURCE_CONFIG.map((source) => {
+              const active = isLeadPage && leadSource === source.value;
+              return (
+                <Link
+                  key={source.value}
+                  href={`/sales?source=${encodeURIComponent(source.value)}`}
+                  onClick={() => setMobileOpen(false)}
+                  aria-current={active ? "page" : undefined}
+                  className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors ${
+                    active
+                      ? "bg-brand-50 font-semibold text-brand-700 dark:bg-brand-500/10 dark:text-brand-300"
+                      : "text-gray-600 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-white/5 dark:hover:text-gray-200"
+                  }`}
+                >
+                  <CircleDot className="h-4 w-4 shrink-0" />
+                  <span>{source.label}</span>
+                </Link>
+              );
+            })}
+          </div>
+        </div>
       </nav>
 
       <div className="space-y-3 border-t border-gray-200/80 p-4 dark:border-gray-800">

@@ -17,6 +17,7 @@ import LeadTimeline from "@/components/marketing/leads/leadTimeline";
 import {
   GetFilteredLeadsDocument,
   GetLeadByIdDocument,
+  LeadSource,
   LeadStatus,
   LeadType,
 } from "@/gql_generated/graphql";
@@ -40,6 +41,8 @@ const SalesLeadDetail = () => {
   const phoneSearch = (searchParams.get("phone") ?? "").trim();
   const statusFilter = searchParams.get("status") ?? "";
   const leadTypeFilter = searchParams.get("type") ?? "";
+  const sourceParam = searchParams.get("source");
+  const sourceFilter = Object.values(LeadSource).find((source) => source === sourceParam);
   const { session, loadingSession, projectMemberships, openProjectPicker, handleLogout } =
     useSalesSession();
   const [statusModalOpen, setStatusModalOpen] = useState(false);
@@ -60,6 +63,7 @@ const SalesLeadDetail = () => {
         page: listPage,
         limit: hasListContext ? 50 : 500,
         ...(phoneSearch && { phone: phoneSearch }),
+        ...(sourceFilter && { source: sourceFilter }),
         ...(statusFilter && { status: statusFilter as LeadStatus }),
         ...(leadTypeFilter && { leadType: leadTypeFilter as LeadType }),
         ...(listLetter && { letter: listLetter }),
@@ -106,6 +110,7 @@ const SalesLeadDetail = () => {
         userName={session.name}
         projectName={session.projectName}
         projectId={session.projectId}
+        leadSource={sourceFilter}
         projectMemberships={projectMemberships}
         onOpenProjectPicker={openProjectPicker}
         onLogout={handleLogout}
@@ -131,6 +136,7 @@ const SalesLeadDetail = () => {
         userName={session.name}
         projectName={session.projectName}
         projectId={session.projectId}
+        leadSource={sourceFilter}
         projectMemberships={projectMemberships}
         onOpenProjectPicker={openProjectPicker}
         onLogout={handleLogout}
@@ -149,6 +155,7 @@ const SalesLeadDetail = () => {
       userName={session.name}
       projectName={session.projectName}
       projectId={session.projectId}
+      leadSource={sourceFilter}
       projectMemberships={projectMemberships}
       onOpenProjectPicker={openProjectPicker}
       onLogout={handleLogout}

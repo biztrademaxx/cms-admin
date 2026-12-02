@@ -14,6 +14,7 @@ import Badge from "@/components/ui/badge/Badge";
 import Button from "@/components/ui/button/Button";
 import {
   GetFilteredLeadsDocument,
+  LeadSource,
   LeadStatus,
   LeadType,
 } from "@/gql_generated/graphql";
@@ -44,6 +45,8 @@ const SalesDashboard = () => {
   const { session, loadingSession, projectMemberships, openProjectPicker, handleLogout } =
     useSalesSession();
   const { page, setPage, letter, setLetter } = useListPage();
+  const sourceParam = searchParams.get("source");
+  const sourceFilter = Object.values(LeadSource).find((source) => source === sourceParam);
   const [search, setSearch] = useState(searchParams.get("phone") ?? "");
   const [statusFilter, setStatusFilter] = useState(searchParams.get("status") ?? "");
   const [leadTypeFilter, setLeadTypeFilter] = useState(searchParams.get("type") ?? "");
@@ -62,13 +65,14 @@ const SalesDashboard = () => {
             assignedToId: session.salesPersonId,
             page,
             limit: 50,
+            ...(sourceFilter && { source: sourceFilter }),
             ...(search.trim() && { phone: search.trim() }),
             ...(statusFilter && { status: statusFilter as LeadStatus }),
             ...(leadTypeFilter && { leadType: leadTypeFilter as LeadType }),
             ...(letter && { letter }),
           }
         : null,
-    [session, page, search, statusFilter, leadTypeFilter, letter]
+    [session, page, search, statusFilter, leadTypeFilter, letter, sourceFilter]
   );
 
   const {
@@ -123,6 +127,7 @@ const SalesDashboard = () => {
     const params = new URLSearchParams();
     params.set("page", String(page));
     if (letter) params.set("letter", letter);
+    if (sourceFilter) params.set("source", sourceFilter);
     if (search.trim()) params.set("phone", search.trim());
     if (statusFilter) params.set("status", statusFilter);
     if (leadTypeFilter) params.set("type", leadTypeFilter);
@@ -151,6 +156,7 @@ const SalesDashboard = () => {
       userName={session.name}
       projectName={session.projectName}
       projectId={session.projectId}
+      leadSource={sourceFilter}
       projectMemberships={projectMemberships}
       onOpenProjectPicker={openProjectPicker}
       onLogout={handleLogout}
